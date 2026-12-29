@@ -1,14 +1,13 @@
 package com.example.voicetest
 
 import android.Manifest
-import android.speech.tts.TextToSpeech
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -42,11 +41,15 @@ fun VoiceScreen() {
     var result by remember { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
     var ttsReady by remember { mutableStateOf(false) }
+    var matched by remember { mutableStateOf("") }
+    val xungHo = "bác"
+
+    // ---- Text-to-Speech ----
     val ttsHolder = remember { arrayOfNulls<TextToSpeech>(1) }
 
     DisposableEffect(Unit) {
-        ttsHolder[0] = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
+        ttsHolder[0] = TextToSpeech(context) { st ->
+            if (st == TextToSpeech.SUCCESS) {
                 val r = ttsHolder[0]?.setLanguage(Locale("vi", "VN"))
                 ttsReady = r != TextToSpeech.LANG_MISSING_DATA &&
                         r != TextToSpeech.LANG_NOT_SUPPORTED
@@ -60,6 +63,7 @@ fun VoiceScreen() {
         ttsHolder[0]?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "uga")
     }
 
+    // ---- Speech Recognition ----
     val recognizer = remember { SpeechRecognizer.createSpeechRecognizer(context) }
 
     DisposableEffect(Unit) {
@@ -77,6 +81,14 @@ fun VoiceScreen() {
                 listening = false
                 val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 result = list?.firstOrNull() ?: "(không nghe được gì)"
+                val app = KeywordMatcher.match(result)
+                matched = app?.displayName ?: "Không nhận ra"
+                val reply = if (app != null) {
+                    "Dạ, để con chỉ ${app.displayName} cho $xungHo nhé"
+                } else {
+                    "Dạ, $xungHo nói lại giúp con được không ạ"
+                }
+                speak(reply)
                 status = "Xong. Bấm để nói lại"
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -95,6 +107,7 @@ fun VoiceScreen() {
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
         result = ""
+        matched = ""
         listening = true
         recognizer.startListening(intent)
     }
@@ -105,6 +118,7 @@ fun VoiceScreen() {
         if (granted) startListening() else status = "Chưa được cấp quyền micro"
     }
 
+    // ---- Giao diện ----
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -125,6 +139,8 @@ fun VoiceScreen() {
         }
         Spacer(Modifier.height(24.dp))
         Text(result, fontSize = 22.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("App nhận ra: $matched", fontSize = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = { speak("Bác vừa nói: $result") },
